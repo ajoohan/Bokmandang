@@ -48,7 +48,10 @@ TOP = subprocess.run(['git', 'rev-parse', '--show-toplevel'],
 if not TOP:
     sys.exit('git 저장소 안에서 실행하세요.')
 
-dirty = git('status', '--porcelain')
+# 사이트 폴더만 봅니다. 올라가는 것은 이 폴더의 '커밋된' 내용뿐이라, 폴더 밖(원본 사진 등)의
+# 변경은 결과에 영향이 없습니다. 예전에는 저장소 전체를 봐서, 밖의 사진 몇 장을 정리했을
+# 뿐인데 배포가 통째로 멈췄습니다(2026-11-03).
+dirty = git('status', '--porcelain', '--', PREFIX)
 if dirty:
     sys.exit('커밋되지 않은 변경이 있습니다. 먼저 커밋하세요:\n' + dirty)
 
