@@ -33,7 +33,9 @@ function shape(body, { partial = false } = {}) {
   for (const k of ['link_url']) {
     if (body[k] === undefined) continue;
     const v = String(body[k]).trim().slice(0, LIMITS.link_url);
-    if (v && !/^(https?:\/\/|\/|#)/i.test(v))
+    /* '/' 하나로 시작하면 사이트 안 주소지만, '//다른곳.com' 이나 '/\다른곳.com' 은
+       브라우저가 다른 사이트로 엽니다 — 두 번째 글자가 / 나 \ 이면 받지 않습니다. */
+    if (v && !/^(https?:\/\/|\/(?![\/\\])|#)/i.test(v))
       return { error: '링크는 http:// 또는 https:// 로 시작하거나, 사이트 안 주소(/, #)여야 합니다.' };
     out[k] = v;
   }

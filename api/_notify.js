@@ -62,7 +62,7 @@ export async function notifyInquiry({ name, phone, region, budget, message }) {
       ${row('문의 내용', message)}
     </table>
     <p style="margin:24px 0 0">
-      <a href="https://bokmandang.vercel.app/admin"
+      <a href="https://bokmandang.co.kr/admin"
          style="display:inline-block;background:#14120F;color:#FAF8F4;text-decoration:none;
                 padding:13px 22px;border-radius:8px;font-size:13px;font-weight:600">관리자에서 열기</a>
     </p>
@@ -77,7 +77,7 @@ export async function notifyInquiry({ name, phone, region, budget, message }) {
     region  ? `희망 지역: ${region}` : '',
     budget  ? `예산: ${budget}` : '',
     message ? `문의 내용: ${message}` : '',
-    '', '관리자: https://bokmandang.vercel.app/admin'
+    '', '관리자: https://bokmandang.co.kr/admin'
   ].filter(Boolean).join('\n');
 
   /* 메일 서버가 느려도 접수 응답이 늦어지면 안 되므로 8초에서 끊습니다 */

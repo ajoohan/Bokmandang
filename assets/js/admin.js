@@ -265,8 +265,12 @@ let qT; $('#q').oninput = e => { clearTimeout(qT); qT = setTimeout(() => { q = e
        앞자리 0 을 없애 버립니다. */
 const CSV_MAX = 500;                       // API 가 한 번에 주는 최대치
 
+/* 수식 주입 방어 — 상담 내용은 사이트 방문자 누구나 써 넣는 값입니다.
+   '=HYPERLINK(...)' 처럼 = + - @ 로 시작하면 엑셀이 수식으로 실행합니다.
+   앞에 ' 를 붙이면 엑셀이 글자로만 읽고, 화면에는 ' 가 보이지 않습니다. */
 const csvCell = v => {
-  const t = String(v ?? '').replace(/\r?\n/g, ' ').trim();
+  let t = String(v ?? '').replace(/\r?\n/g, ' ').trim();
+  if (/^[=+\-@]/.test(t)) t = "'" + t;
   return /[",;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 };
 

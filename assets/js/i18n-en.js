@@ -364,6 +364,8 @@ window.I18N.en = {
   '연락처를 숫자 9~11자리로 입력해 주세요.': 'Please enter a valid phone number (9-11 digits).',
   '개인정보 수집 및 이용에 동의해 주세요.': 'Please agree to the collection and use of personal information.',
   '개인정보 수집 및 이용 동의가 필요합니다.': 'Please agree to the collection and use of personal information.',
+  '접수가 몰리고 있습니다. 잠시 후 다시 시도하시거나 02-565-5288 로 연락 주세요.':
+    'We are receiving a lot of enquiries right now. Please try again shortly, or call +82 2-565-5288.',
   '접수 처리 중 문제가 발생했습니다.': 'Something went wrong while submitting your enquiry.',
   '서버 설정이 완료되지 않았습니다.': 'The server is not fully set up yet.',
   '보내는 중…': 'Sending…',
