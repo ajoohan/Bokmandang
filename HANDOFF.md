@@ -311,6 +311,9 @@ GitHub 연동(자동배포)을 붙이면 Root Directory 는 **비워 두세요.*
   `index.html` 에는 `boot.js` 하나만 걸려 있고, `i18n.js`·`main.js` 는 boot.js 가 순서대로 끼워 넣습니다.
   스크립트를 더할 때는 boot.js 의 목록에 넣으세요.
 - **영상 포스터**는 `data-poster` 로 두고 영상 띠가 가까워질 때 붙입니다(<video poster> 는 열자마자 받음).
+- **영문·숫자 글꼴 Cormorant** 도 우리 서버에서 내려줍니다(`assets/fonts/cormorant-*.woff2`, 32KB).
+  Google Fonts 의 라틴 가변 글꼴 v24 를 받아 굵기 300~500 으로 좁혔습니다(원본 `build/Cormorant-latin-v24.woff2`).
+  이제 페이지가 부르는 외부 서버는 없고, 화면 그리기를 막는 파일은 우리 `style.css` 하나뿐입니다.
 - **로고**는 표시 크기에 맞춘 WebP(`logo-*-160.webp`, 워터마크는 `-360`), PNG 는 예비로 남겨 둡니다.
 
 ### `assets/js/i18n.js` + `i18n-en.js` · `-cn.js` · `-jp.js` — 다국어

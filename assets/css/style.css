@@ -3,6 +3,12 @@
    unicode-range 를 두지 않습니다 — 글꼴에 없는 글자는 브라우저가 알아서 다음 이름으로 넘깁니다. */
 @font-face{font-family:'Pretendard Variable';font-style:normal;font-weight:300 700;font-display:swap;
   src:url(../fonts/pretendard-55ccc71b.woff2) format('woff2-variations'),url(../fonts/pretendard-55ccc71b.woff2) format('woff2')}
+/* 영문·숫자 글꼴 Cormorant — Google Fonts 의 라틴 가변 글꼴(v24)을 받아 굵기를 300~500 으로 좁혀 둡니다
+   (원본: build/Cormorant-latin-v24.woff2, OFL). 예전 Google Fonts CSS 는 화면 그리기를 막던 마지막 외부 파일이었습니다.
+   font-weight 를 300 500 으로 둔 까닭: 예전에도 300·400·500 만 불렀으므로 더 굵게 요청하면 500 으로 맞춰졌습니다 — 모양을 그대로 둡니다. */
+@font-face{font-family:'Cormorant';font-style:normal;font-weight:300 500;font-display:swap;
+  src:url(../fonts/cormorant-6b002d27.woff2) format('woff2-variations'),url(../fonts/cormorant-6b002d27.woff2) format('woff2');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{
   /* surface */
   --bg:#FAF8F4; --bg-2:#F3EFE7; --card:#FFFFFF; --dark:#161512; --dark-2:#211F1B;
