@@ -414,6 +414,14 @@ function render(f, first){
         const first  = m.src || (base ? iv(IMGDIR+base+'.'+ext) : '');
         openLB(img,T(m.n),T(m.d)+'  ·  '+m.p+T(m.u), second, probe, first); };
       el.onclick=()=>zoom.click();
+      /* 사진이 오기 전까지 사진 칸에 빛이 지나가게 둡니다(오면 바로 걷습니다) */
+      const im=el.querySelector('.ph img');
+      if(im && !im.complete){
+        const ph=im.closest('.ph'); ph.classList.add('ld');
+        const off=()=>ph.classList.remove('ld');
+        im.addEventListener('load', off, {once:true});
+        im.addEventListener('error', off, {once:true});
+      }
       grid.appendChild(el);
       anim(el,{opacity:[0,1],transform:['translateY(22px) scale(.97)','none']},{d:620,delay:i*65,ease:E.back,clear:'opacity,transform'});
       const pb=el.querySelector('.price b'); if(pb) setTimeout(()=>countUp(pb), 260+i*65);
@@ -435,23 +443,39 @@ function render(f, first){
     {d:260,delay:i*30,ease:E.soft}));
   setTimeout(draw, 260 + (olds.length-1)*30 + 40);
 }
-render('all',true);
+/* 스켈레톤 — 관리자에서 고친 메뉴(/api/menu)를 기다리는 동안 카드 자리만 그려 둡니다.
+   예전에는 위의 기본 메뉴로 먼저 그렸다가 응답이 오면 갈아 끼워서, 관리자에서 메뉴를
+   바꾼 뒤에는 옛 메뉴·옛 가격이 잠깐 보였다가 바뀌었습니다.
+   응답이 2.5초 안에 안 오거나 실패하면 기본 메뉴로 그립니다 — 화면이 비지 않습니다. */
+const skelCard = () => `<div class="mcard skel" aria-hidden="true"><div class="ph sk"></div>
+  <div class="body-w"><i class="sk sk-t"></i><i class="sk"></i><i class="sk sk-s"></i>
+  <div class="price"><i class="sk sk-p"></i></div></div></div>`;
+grid.innerHTML = Array.from({length: MENU.length || 4}, skelCard).join('');
+grid.setAttribute('aria-busy', 'true');
 
-/* 관리자 화면에서 고친 메뉴를 받아옵니다.
-   매장 목록과 같은 방식입니다 — 위의 기본 메뉴로 먼저 그려 두었으므로
-   API 가 없거나 실패해도 화면은 그대로입니다. */
-let curFilter='all';
+let curFilter='all', menuReady=false;
+const sameMenu = rows => rows.length===MENU.length &&
+  rows.every((m,i)=>m.n===MENU[i].n&&m.p===MENU[i].p&&m.d===MENU[i].d&&m.src===MENU[i].src);
+function menuGo(rows){
+  if(menuReady) return;
+  menuReady=true;
+  if(rows){ MENU.length=0; MENU.push(...rows); }
+  grid.removeAttribute('aria-busy');
+  render(curFilter, true);
+}
+const menuWait=setTimeout(()=>menuGo(null), 2500);
 fetch('/api/menu', {headers:{'Accept':'application/json'}})
   .then(r=>r.ok?r.json():null)
   .then(j=>{
-    if(!j||!Array.isArray(j.rows)||!j.rows.length) return;
-    const same = j.rows.length===MENU.length &&
-      j.rows.every((m,i)=>m.n===MENU[i].n&&m.p===MENU[i].p&&m.d===MENU[i].d&&m.src===MENU[i].src);
-    if(same) return;
-    MENU.length=0; MENU.push(...j.rows);
+    clearTimeout(menuWait);
+    const rows = j&&Array.isArray(j.rows)&&j.rows.length ? j.rows : null;
+    if(!menuReady) return menuGo(rows);
+    /* 기다리다 기본 메뉴로 그린 뒤 늦게 도착했으면, 다를 때만 갈아 끼웁니다 */
+    if(!rows || sameMenu(rows)) return;
+    MENU.length=0; MENU.push(...rows);
     render(curFilter, true);
   })
-  .catch(()=>{});
+  .catch(()=>{ clearTimeout(menuWait); menuGo(null); });
 
 const ti=document.getElementById('ti');
 function moveInd(t){
@@ -467,7 +491,8 @@ function moveInd(t){
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
-  t.classList.add('on'); moveInd(t); curFilter=t.dataset.f; render(curFilter);
+  t.classList.add('on'); moveInd(t); curFilter=t.dataset.f;
+  if(menuReady) render(curFilter);     // 아직 스켈레톤이면 고른 분류만 기억해 두고, 도착하면 그걸로 그립니다
 });
 addEventListener('load',()=>{const on=document.querySelector('.tab.on'); if(on) setTimeout(()=>moveInd(on),400);});
 addEventListener('resize',()=>{const on=document.querySelector('.tab.on'); if(on) moveInd(on);});
@@ -1421,11 +1446,13 @@ const STORES = (window.STORES || []).slice();   // API 응답으로 내용이 �
   const list=document.getElementById('slist'), empty=document.getElementById('sempty'),
         cnt=document.getElementById('scnt'), q=document.getElementById('sq'), rgn=document.getElementById('rgn');
   if(!list) return;
-  let region='all', kw='', cntT;
+  let region='all', kw='', cntT, storeReady=false;
   const PER=10, pager=document.getElementById('spager');   // 한 화면에 10곳씩
   let page=1;
   const nmap=s=>'https://map.naver.com/p/search/'+encodeURIComponent('복만당 '+s);
   function draw(animate){
+    /* 스켈레톤이 떠 있는 동안 지역·검색을 누르면 값만 바뀌고, 도착하면 그 조건으로 그립니다 */
+    if(!storeReady) return;
     const rows=STORES.filter(s=>(region==='all'||s.r===region) &&
       (!kw||(s.n+s.a+s.r).toLowerCase().includes(kw)));
     /* 걸러진 결과가 줄면 보고 있던 쪽수가 사라질 수 있어 범위 안으로 되돌립니다 */
@@ -1507,25 +1534,37 @@ const STORES = (window.STORES || []).slice();   // API 응답으로 내용이 �
     b.classList.add('on'); region=b.dataset.r; page=1; draw();
   });
   let deb; q.addEventListener('input',()=>{clearTimeout(deb);deb=setTimeout(()=>{kw=q.value.trim().toLowerCase();page=1;draw();},160);});
-  draw(false);
-  { const st=document.getElementById('sstatus'); if(st) st.textContent=''; }
-
-
-  /* 관리자 화면에서 고친 매장 목록을 받아옵니다.
-     assets/data/stores.js 로 먼저 그린 뒤라, API 가 없거나 실패해도 화면은 정상입니다.
-     (관리자 기능을 안 쓰면 /api/stores 가 rows:null 을 돌려주고 아무 일도 없습니다) */
+  /* 스켈레톤 — 관리자에서 고친 매장 목록(/api/stores)을 기다리는 동안 줄 자리만 그려 둡니다.
+     메뉴와 같은 이유입니다(예비 목록 stores.js 가 낡았으면 옛 영업시간이 잠깐 보였다 바뀜).
+     2.5초 안에 응답이 없거나 실패하면 예비 목록으로 그립니다. */
+  list.innerHTML = Array.from({length: Math.min(PER, STORES.length || PER)}, () =>
+    `<div class="srow skel" aria-hidden="true"><i class="sk sk-n"></i><i class="sk"></i>
+      <i class="sk sk-h"></i><i class="sk sk-go"></i></div>`).join('');
+  list.setAttribute('aria-busy', 'true');
+  const sameStores = rows => rows.length===STORES.length &&
+    rows.every((s,i)=>s.n===STORES[i].n&&s.a===STORES[i].a&&s.t===STORES[i].t&&s.r===STORES[i].r
+                      &&s.tel===STORES[i].tel&&s.off===STORES[i].off&&s.map===STORES[i].map);
+  function storeGo(rows){
+    if(storeReady) return;
+    storeReady=true;
+    if(rows){ STORES.length=0; STORES.push(...rows); }
+    list.removeAttribute('aria-busy');
+    draw(false);
+    // 첫 그리기는 화면낭독기에 '15곳 검색됨' 을 알리지 않습니다 — 검색한 게 아니니까요
+    const st=document.getElementById('sstatus'); if(st) st.textContent='';
+  }
+  const storeWait=setTimeout(()=>storeGo(null), 2500);
   fetch('/api/stores', {headers:{'Accept':'application/json'}})
     .then(r=>r.ok?r.json():null)
     .then(j=>{
-      if(!j||!Array.isArray(j.rows)||!j.rows.length) return;
-      const same = j.rows.length===STORES.length &&
-        j.rows.every((s,i)=>s.n===STORES[i].n&&s.a===STORES[i].a&&s.t===STORES[i].t&&s.r===STORES[i].r
-                            &&s.tel===STORES[i].tel&&s.off===STORES[i].off&&s.map===STORES[i].map);
-      if(same) return;                       // 바뀐 게 없으면 다시 그리지 않습니다
-      STORES.length=0; STORES.push(...j.rows);
+      clearTimeout(storeWait);
+      const rows = j&&Array.isArray(j.rows)&&j.rows.length ? j.rows : null;
+      if(!storeReady) return storeGo(rows);
+      if(!rows || sameStores(rows)) return;  // 늦게 왔어도 바뀐 게 없으면 다시 그리지 않습니다
+      STORES.length=0; STORES.push(...rows);
       draw(false);
     })
-    .catch(()=>{});                          // 오프라인·차단 등 — 정적 목록 유지
+    .catch(()=>{ clearTimeout(storeWait); storeGo(null); });   // 오프라인·차단 등 — 예비 목록
   inView(list,()=>{ [...list.children].forEach((el,i)=>{
     el.style.opacity='0';
     anim(el,{opacity:[0,1],transform:['translateY(16px)','none']},{d:600,delay:i*55,ease:E.out,clear:'opacity,transform'});

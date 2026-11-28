@@ -332,6 +332,26 @@ body.nav-open .drawer{opacity:1;visibility:visible}
 .tag{position:absolute;top:0;left:0;background:var(--ink);color:#FAF8F4;font-size:10px;font-weight:600;
   letter-spacing:.16em;padding:8px 13px}
 .tag.brass{background:var(--gold-d)}
+/* ── 스켈레톤 — 메뉴 카드 · 매장 목록이 데이터를 기다리는 동안 (main.js) ──
+   빛이 지나가는 효과는 transform 으로만 움직여 화면을 다시 그리지 않습니다. */
+.sk{display:block;position:relative;overflow:hidden;background:var(--bg-2);border-radius:4px;height:12px}
+.sk::after,.mcard .ph.ld::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent);
+  transform:translateX(-100%);animation:sk-shine 1.5s ease-in-out infinite}
+@keyframes sk-shine{to{transform:translateX(100%)}}
+.mcard.skel{cursor:default;pointer-events:none}
+.mcard .ph.sk{height:auto;aspect-ratio:1/1;border-radius:0}
+.mcard.skel .body-w .sk + .sk{margin-top:9px}
+.mcard.skel .sk-t{height:18px;width:55%;margin-bottom:14px}
+.mcard.skel .sk-s{width:70%}
+.mcard.skel .price{min-height:30px;align-items:center}
+.mcard.skel .sk-p{height:20px;width:38%}
+.srow.skel{pointer-events:none;min-height:88px}
+.srow.skel .sk-n{height:16px;width:70%}
+.srow.skel .sk-h{width:80%}
+.srow.skel .sk-go{width:92px;height:40px;border-radius:100px}
+@media (prefers-reduced-motion:reduce){.sk::after,.mcard .ph.ld::after{animation:none;display:none}}
+
 .mcard .body-w{padding:24px 24px 26px}
 .mcard h3{font-size:18px;margin-bottom:8px;letter-spacing:-.04em}
 .mcard p{font-size:13px;color:var(--mute);line-height:1.75;min-height:46px}
