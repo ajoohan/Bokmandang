@@ -301,6 +301,18 @@ GitHub 연동(자동배포)을 붙이면 Root Directory 는 **비워 두세요.*
 운영값(폼 엔드포인트 · 외부 채널 주소 · GA4 ID)만 모아 둔 파일.
 **코드를 고치지 않고 여기 값만 채우면 동작합니다.** 비밀 키는 절대 넣지 마세요.
 
+### 속도 — 2026-11-28 정리
+- **한글 글꼴**은 사이트에 쓰인 글자만 담은 부분 글꼴 한 파일(약 185KB)을 우리 서버에서 내려줍니다.
+  예전 jsdelivr 동적 부분 글꼴은 첫 화면에 19조각 · 495KB 였고, 그 CSS 가 화면 그리기를 막았습니다.
+  없는 글자는 `'Pretendard Fallback'`(`assets/css/fonts-fallback.css`, `media="print"` 로 걸었다가
+  main.js·admin.js 가 다 그린 뒤 켬)이 그 글자 조각만 받아 채웁니다.
+  ⚠️ jsdelivr CSS 는 jsdelivr 가 자동으로 만드는 파일이라 integrity(SRI)를 걸면 안 됩니다 — 다시 넣지 마세요.
+- **언어 사전**은 `boot.js` 가 언어를 정한 뒤 그 언어 것 하나만 받습니다(한국어면 안 받음).
+  `index.html` 에는 `boot.js` 하나만 걸려 있고, `i18n.js`·`main.js` 는 boot.js 가 순서대로 끼워 넣습니다.
+  스크립트를 더할 때는 boot.js 의 목록에 넣으세요.
+- **영상 포스터**는 `data-poster` 로 두고 영상 띠가 가까워질 때 붙입니다(<video poster> 는 열자마자 받음).
+- **로고**는 표시 크기에 맞춘 WebP(`logo-*-160.webp`, 워터마크는 `-360`), PNG 는 예비로 남겨 둡니다.
+
 ### `assets/js/i18n.js` + `i18n-en.js` · `-cn.js` · `-jp.js` — 다국어
 헤더 우측의 KR / EN / CN / JP 전환입니다. 원래 '가맹 상담 신청' 버튼이 있던
 자리이고, 상담 버튼은 히어로·플로팅 바·창업안내에 남아 있습니다.
@@ -350,6 +362,7 @@ CSS·JS 는 `?v=20260829` 쿼리를 달고 있습니다. 빌드 해시가 없는
 |---|---|
 | `optimize-images.py` | JPEG → AVIF/WebP 사본 + 축소본 생성. 사진을 교체·추가하면 한 번 실행 |
 | `make-og-image.py` | 공유 카드 이미지(`og-cover.jpg`) 생성 + `og:image` 의 `?r=` 올림 |
+| `make-web-font.py` | 한글 부분 글꼴(`assets/fonts/pretendard-*.woff2`) 다시 만들기. 사이트 문구를 많이 바꿨을 때 실행 — 없는 글자는 `fonts-fallback.css` 가 jsdelivr 조각으로 채우므로 안 돌려도 깨지지는 않습니다 |
 | `make-favicon.py` | 탭 아이콘(`favicon.ico` · `favicon-96.png`) · 홈 화면 아이콘 생성. 정식 로고에서 ® 만 지움 |
 | `make-profile-logo.py` | 네이버 플레이스·인스타용 정사각 프로필(`brand/`) 생성 |
 | `bump-cache.py` | 세 HTML 의 `?v=` 를 함께 올리고 sitemap 의 홈 `lastmod` 를 오늘로 |

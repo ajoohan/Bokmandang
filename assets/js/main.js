@@ -275,6 +275,12 @@ const MENU_SIZES='(max-width:760px) 78vw, (max-width:1080px) 44vw, 22vw';
 
    currentSrc 는 붙이자마자 바로 채워지지 않습니다. 그래서 프로브를 지우지 않고
    놔뒀다가 '쓸 때' 읽습니다 — 사진을 누르는 시점이면 이미 정해져 있습니다. */
+/* 한글 글꼴 예비 조각(없는 글자용)은 화면을 다 그린 뒤 켭니다 — fonts-fallback.css 머리말 참고 */
+(function(){
+  const on=()=>{ const l=document.getElementById('fontFb'); if(l) l.media='all'; };
+  if(document.readyState==='complete') on(); else addEventListener('load', on, {once:true});
+})();
+
 const imgFmt = (function(){
   let fmt = '', probe = null;
   try {
@@ -1187,14 +1193,24 @@ document.querySelectorAll('.hero .lbl:not(.pc-t), .rail .lbl, .band .sig').forEa
   if(!strip) return;
   const tiles=[...strip.querySelectorAll('.vs')];
   if(!tiles.length) return;
+  /* 포스터(정지 화면 네 장, 124KB)도 영상처럼 이 자리가 가까워질 때 붙입니다.
+     <video poster> 는 preload="none" 이어도 페이지를 열자마자 받기 때문입니다. */
+  const posters=()=>tiles.forEach(t=>{ const v=t.querySelector('video');
+    if(v && v.dataset.poster){ v.poster=v.dataset.poster; delete v.dataset.poster; } });
   let saver=false;
   try{ saver=!!(navigator.connection && navigator.connection.saveData); }catch(e){}
-  if(RM || saver){ tiles.forEach(t=>t.classList.add('on')); return; }
+  if(RM || saver){
+    const po=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ po.disconnect(); posters(); } },
+                                      {rootMargin:'600px 0px'});
+    po.observe(strip); OBS.push(po);
+    tiles.forEach(t=>t.classList.add('on')); return;
+  }
 
   /* 화면 한참 전에 미리 받아 둡니다 — 눈에 들어왔을 때 바로 돌게 */
   const pre=new IntersectionObserver(es=>es.forEach(e=>{
     if(!e.isIntersecting) return;
     pre.disconnect();
+    posters();
     tiles.forEach(t=>{ const v=t.querySelector('video');
       if(v && v.dataset.src){ v.src=v.dataset.src; delete v.dataset.src; v.load(); } });
   }),{rootMargin:'600px 0px'});

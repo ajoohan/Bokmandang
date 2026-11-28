@@ -13,6 +13,12 @@ const empty = (mark, title, desc) =>
    </div>`;
 
 let toastT;
+/* 한글 글꼴 예비 조각(없는 글자용)은 화면을 다 그린 뒤 켭니다 — fonts-fallback.css 머리말 참고 */
+(function(){
+  const on=()=>{ const l=document.getElementById('fontFb'); if(l) l.media='all'; };
+  if(document.readyState==='complete') on(); else addEventListener('load', on, {once:true});
+})();
+
 function toast(msg, bad) {
   const t = $('#toast');
   t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('on');

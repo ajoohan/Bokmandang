@@ -18,6 +18,7 @@
  *   · 관리자 화면과 관리자가 넣은 내용(메뉴·매장·팝업·문구) — 한국어로 운영합니다
  *
  * 사전: assets/js/i18n-en.js · -cn.js · -jp.js 가 window.I18N 에 넣습니다.
+ * 셋 다 받지 않고, boot.js 가 고른 언어의 것 하나만 받습니다(한국어면 받지 않음).
  */
 (function () {
   'use strict';
@@ -30,20 +31,9 @@
   ];
   var KEY = 'bm.lang';
 
-  /* 어떤 언어로 보여줄지 —
-     주소의 ?lang= → 저장된 선택 → 도메인 기본값(.com 은 영어) → 한국어 */
-  function pick() {
-    var q = new URLSearchParams(location.search).get('lang');
-    if (q && LANGS.some(function (l) { return l.code === q; })) return q;
-    try {
-      var saved = localStorage.getItem(KEY);
-      if (saved && LANGS.some(function (l) { return l.code === saved; })) return saved;
-    } catch (e) {}
-    if (/(^|\.)bokmandang\.com$/i.test(location.hostname)) return 'en';
-    return 'ko';
-  }
-
-  var lang = pick();
+  /* 어떤 언어로 보여줄지는 boot.js 가 정해 window.BM_LANG 에 둡니다.
+     (그래야 그 언어의 사전 하나만 받을 수 있습니다 — boot.js 머리말 참고) */
+  var lang = LANGS.some(function (l) { return l.code === window.BM_LANG; }) ? window.BM_LANG : 'ko';
   var dict = (window.I18N && window.I18N[lang]) || null;
 
   var SKIP   = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, CODE: 1, PRE: 1 };

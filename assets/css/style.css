@@ -1,3 +1,8 @@
+/* 한글 글꼴 — 이 사이트에 쓰인 글자만 담은 부분 글꼴(tools/make-web-font.py 가 만들고 주소도 고칩니다).
+   없는 글자는 다음 이름 'Pretendard Fallback'(assets/css/fonts-fallback.css)이 채웁니다.
+   unicode-range 를 두지 않습니다 — 글꼴에 없는 글자는 브라우저가 알아서 다음 이름으로 넘깁니다. */
+@font-face{font-family:'Pretendard Variable';font-style:normal;font-weight:300 700;font-display:swap;
+  src:url(../fonts/pretendard-55ccc71b.woff2) format('woff2-variations'),url(../fonts/pretendard-55ccc71b.woff2) format('woff2')}
 :root{
   /* surface */
   --bg:#FAF8F4; --bg-2:#F3EFE7; --card:#FFFFFF; --dark:#161512; --dark-2:#211F1B;
@@ -14,7 +19,7 @@
   --gold-d:#8A6B39;  /* 흰·아이보리 글자를 얹는 골드 '면' — 4.7:1 */
   --num-l:#96876D;   /* 섹션 번호 등 큰 장식 숫자      — 3.3:1 (큰 글자 기준 3:1) */
   /* type */
-  --f:'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,system-ui,'Malgun Gothic',sans-serif;
+  --f:'Pretendard Variable','Pretendard Fallback',Pretendard,-apple-system,BlinkMacSystemFont,system-ui,'Malgun Gothic',sans-serif;
   --serif:'Cormorant',Georgia,'Times New Roman',serif;
   /* space (spacious) */
   --s1:8px; --s2:16px; --s3:24px; --s4:40px; --s5:64px; --s6:96px;
