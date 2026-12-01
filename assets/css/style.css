@@ -2,7 +2,7 @@
    없는 글자는 다음 이름 'Pretendard Fallback'(assets/css/fonts-fallback.css)이 채웁니다.
    unicode-range 를 두지 않습니다 — 글꼴에 없는 글자는 브라우저가 알아서 다음 이름으로 넘깁니다. */
 @font-face{font-family:'Pretendard Variable';font-style:normal;font-weight:300 700;font-display:swap;
-  src:url(../fonts/pretendard-55ccc71b.woff2) format('woff2-variations'),url(../fonts/pretendard-55ccc71b.woff2) format('woff2')}
+  src:url(../fonts/pretendard-e89e8073.woff2) format('woff2-variations'),url(../fonts/pretendard-e89e8073.woff2) format('woff2')}
 /* 영문·숫자 글꼴 Cormorant — Google Fonts 의 라틴 가변 글꼴(v24)을 받아 굵기를 300~500 으로 좁혀 둡니다
    (원본: build/Cormorant-latin-v24.woff2, OFL). 예전 Google Fonts CSS 는 화면 그리기를 막던 마지막 외부 파일이었습니다.
    font-weight 를 300 500 으로 둔 까닭: 예전에도 300·400·500 만 불렀으므로 더 굵게 요청하면 500 으로 맞춰졌습니다 — 모양을 그대로 둡니다. */

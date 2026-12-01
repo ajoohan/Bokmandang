@@ -925,6 +925,22 @@ document.querySelectorAll('.fld input,.fld select,.fld textarea').forEach(f=>{
     setTimeout(finish, 640+rows.length*40);
   }
 
+  /* ── 접수 확인표 ── 스팸 방어용(api/inquiry.js 머리말 ②).
+     서버가 서명한 표를 미리 받아 두었다가 함께 보냅니다. 표는 받고 3초가 지나야 쓸 수 있고
+     한 번만 쓸 수 있습니다. 사람은 3초 안에 다 쓰지 못하니 손님이 기다릴 일은 거의 없지만,
+     혹시 모자라면 남은 시간만큼 기다렸다 보냅니다. */
+  let ftok='', ftokAt=0, ftokP=null;
+  const TOK_MIN=3300, TOK_MAX=5*3600e3;
+  const getTok=()=> ftokP || (ftokP = fetch(CFG.endpoint, {headers:{'Accept':'application/json'}, cache:'no-store'})
+    .then(r=>r.ok?r.json():null).then(j=>{ if(j&&j.token){ ftok=j.token; ftokAt=Date.now(); } })
+    .catch(()=>{}).then(()=>{ ftokP=null; }));
+  const readyTok=force=>((force||!ftok||Date.now()-ftokAt>TOK_MAX) ? getTok() : Promise.resolve())
+    .then(()=>{ const w=TOK_MIN-(Date.now()-ftokAt); return ftok&&w>0 ? new Promise(r=>setTimeout(r,w)) : null; });
+  if(LIVE && (CFG.mode||'form')==='json'){
+    fm.addEventListener('focusin', ()=>{ if(!ftok) getTok(); }, {once:true});   // 쓰기 시작하면 받아 둡니다
+    inView(fm, ()=>{ if(!ftok) getTok(); }, {amount:0.05});                       // 양식이 보이기 시작해도
+  }
+
   /* ── 전송 ── */
   function send(){
     const fd=new FormData(fm);
@@ -941,7 +957,7 @@ document.querySelectorAll('.fld input,.fld select,.fld textarea').forEach(f=>{
 
     if(mode==='json'){
       opt.headers={'Content-Type':'application/json','Accept':'application/json'};
-      opt.body=JSON.stringify(Object.fromEntries(fd));
+      opt.body=JSON.stringify(Object.assign(Object.fromEntries(fd), {_t: ftok}));
     }else if(mode==='opaque'){
       opt.mode='no-cors';           // 응답을 읽을 수 없습니다 — config.js 주석 참고
       opt.body=fd;
@@ -956,7 +972,8 @@ document.querySelectorAll('.fld input,.fld select,.fld textarea').forEach(f=>{
       if(res.ok) return;
       // 서버가 이유를 알려주면 그대로 보여줍니다 (예: "성함을 2자 이상…")
       return res.json().then(
-        j=>{ const e=new Error(j&&j.error ? j.error : 'HTTP '+res.status); e.fromServer=!!(j&&j.error); throw e; },
+        j=>{ const e=new Error(j&&j.error ? j.error : 'HTTP '+res.status); e.fromServer=!!(j&&j.error);
+             e.code=j&&j.code; throw e; },
         ()=>{ throw new Error('HTTP '+res.status); });
     }, e=>{ clearTimeout(timer); throw e; });
   }
@@ -973,7 +990,13 @@ document.querySelectorAll('.fld input,.fld select,.fld textarea').forEach(f=>{
     sending=true;
     btn.disabled=true; fm.setAttribute('aria-busy','true');
     btnT.textContent=T('보내는 중…');
-    send().then(showSent).catch(ex=>{
+    /* 표가 없거나 오래돼 서버가 'token' 으로 돌려보내면, 새로 받아 한 번 더 보냅니다.
+       보낸 뒤에는 표를 비워, 다음 신청은 새 표로 보냅니다(한 번만 쓸 수 있음). */
+    const json=(CFG.mode||'form')==='json';
+    (json ? readyTok(false) : Promise.resolve()).then(send)
+      .catch(ex=>{ if(json && ex && ex.code==='token') return readyTok(true).then(send); throw ex; })
+      .then(()=>{ ftok=''; })      // 성공했을 때만 비웁니다 — 입력 검사로 돌려보낸 표는 아직 안 쓴 것입니다
+      .then(showSent).catch(ex=>{
       sending=false;
       btn.disabled=false; fm.removeAttribute('aria-busy');
       btnT.textContent=T('다시 보내기');

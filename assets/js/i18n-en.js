@@ -364,6 +364,16 @@ window.I18N.en = {
   '연락처를 숫자 9~11자리로 입력해 주세요.': 'Please enter a valid phone number (9-11 digits).',
   '개인정보 수집 및 이용에 동의해 주세요.': 'Please agree to the collection and use of personal information.',
   '개인정보 수집 및 이용 동의가 필요합니다.': 'Please agree to the collection and use of personal information.',
+  '페이지를 새로고침한 뒤 다시 보내 주세요.':
+    'Please refresh the page and send it again.',
+  '접수가 너무 잦습니다. 잠시 후 다시 시도하시거나 02-565-5288 로 연락 주세요.':
+    'Too many submissions in a short time. Please try again shortly, or call +82 2-565-5288.',
+  '성함을 정확히 입력해 주세요.':
+    'Please enter your name correctly.',
+  '성함·희망 지역에는 인터넷 주소를 넣을 수 없습니다.':
+    'Web addresses cannot be entered in the name or preferred area fields.',
+  '문의 내용에 링크는 1개까지만 넣을 수 있습니다.':
+    'You can include at most one link in your message.',
   '접수 처리 중 문제가 발생했습니다.': 'Something went wrong while submitting your enquiry.',
   '서버 설정이 완료되지 않았습니다.': 'The server is not fully set up yet.',
   '보내는 중…': 'Sending…',
