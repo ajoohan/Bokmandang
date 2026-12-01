@@ -16,11 +16,12 @@ import { notifyInquiry } from './_notify.js';
 const MAX = { name: 40, phone: 30, region: 80, budget: 40, message: 2000 };
 
 /* 몰아치기 방어 — 같은 번호 1분 중복만으로는 번호를 바꿔 가며 쏟아붓는 것을 못 막습니다.
-   그러면 DB 가 차고 알림 메일이 수백 통 나가, Resend 한도가 바닥나면 진짜 상담 알림까지
-   끊깁니다. 가맹 상담은 하루 몇 건이므로 사이트 전체 기준으로 넉넉히 겁니다.
-     · 10분에 30건이 넘으면 잠시 받지 않습니다(429)
-     · 알림 메일은 10분에 10통까지 — 넘는 건은 저장만 하고 관리자 목록에서 봅니다 */
-const BURST = { windowMs: 10 * 60_000, hardCap: 30, mailCap: 10 };
+   그러면 알림 메일이 수백 통 나가, Resend 한도가 바닥나면 진짜 상담 알림까지 끊깁니다.
+     · 알림 메일은 사이트 전체 10분에 10통까지 — 넘는 건은 저장만 하고 관리자 목록에서 봅니다
+   접수 자체는 막지 않습니다. 처음에는 10분 30건이 넘으면 거절(429)했는데, 그러면 누군가
+   가짜 30건만 보내도 그 10분 동안 진짜 손님의 상담이 모두 거절됩니다 — 막으려던 쪽보다
+   막히는 쪽이 더 큰 손해라 뺐습니다. (가짜 접수는 관리자 목록에서 지울 수 있습니다) */
+const BURST = { windowMs: 10 * 60_000, mailCap: 10 };
 
 const clean = (v, limit) =>
   typeof v === 'string' ? v.trim().slice(0, limit) : '';
@@ -78,7 +79,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, duplicate: true });
     }
 
-    // 최근 10분 사이트 전체 접수 건수 — 세지 못하면(일시 오류) 막지 않고 받습니다
+    // 최근 10분 사이트 전체 접수 건수 — 알림 메일을 보낼지 정하는 데만 씁니다.
+    // 세지 못하면(일시 오류) 0 으로 보고 메일을 보냅니다
     let recent = 0;
     try {
       const from = new Date(Date.now() - BURST.windowMs).toISOString();
@@ -86,10 +88,6 @@ export default async function handler(req, res) {
         { method: 'HEAD', headers: { ...auth, Prefer: 'count=exact' } });
       recent = Number(String(c.headers.get('content-range') || '').split('/')[1]) || 0;
     } catch { recent = 0; }
-    if (recent >= BURST.hardCap) {
-      console.warn('상담 접수 몰아치기 차단', recent);
-      return res.status(429).json({ error: '접수가 몰리고 있습니다. 잠시 후 다시 시도하시거나 02-565-5288 로 연락 주세요.' });
-    }
 
     const ins = await fetch(rest, {
       method: 'POST',

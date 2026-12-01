@@ -35,6 +35,10 @@
      (그래야 그 언어의 사전 하나만 받을 수 있습니다 — boot.js 머리말 참고) */
   var lang = LANGS.some(function (l) { return l.code === window.BM_LANG; }) ? window.BM_LANG : 'ko';
   var dict = (window.I18N && window.I18N[lang]) || null;
+  /* 사전을 못 받았으면(차단·일시 오류) 화면은 한국어로 남습니다. 그런데도 외국어로 치면
+     html lang 과 대표 주소(canonical)가 그 언어가 되어, 검색엔진이 한국어 내용을 외국어
+     주소로 기록합니다 — 한국어로 되돌립니다. */
+  if (!dict) lang = 'ko';
 
   var SKIP   = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, CODE: 1, PRE: 1 };
   /* 지워도 뜻이 상하지 않는 꾸밈 태그 — 이것만 들어 있으면 문장 하나로 봅니다 */

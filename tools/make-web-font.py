@@ -24,6 +24,7 @@
 
   python tools/make-web-font.py            # 부분 글꼴 다시 만들기
   python tools/make-web-font.py --offline  # 라이브 API 를 읽지 않고(네트워크 없을 때)
+  python tools/make-web-font.py --fallback # 예비 조각 CSS(assets/css/fonts-fallback.css) 다시 만들기
 
 원본: build/PretendardVariable.woff2 (Pretendard v1.3.9, OFL)
 결과: assets/fonts/pretendard-<지문>.woff2 — 이름에 지문이 들어가 1년 캐시해도 안전합니다.
@@ -97,5 +98,74 @@ def main():
             io.open(p, 'w', encoding='utf-8', newline='').write(pat.sub(f'assets/fonts/{name}', t))
     print('style.css · HTML preload 주소를 새 파일로 바꿨습니다.')
 
+FB_SRC = ('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/'
+          'pretendardvariable-dynamic-subset.css')
+FB_BASE = ('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/packages/pretendard/dist/web/'
+           'variable/woff2-dynamic-subset/')
+FB_OUT = os.path.join(ROOT, 'assets', 'css', 'fonts-fallback.css')
+FB_HEAD = '''/* 복만당 — 한글 글꼴 예비 조각 (사이트가 직접 내려주는 부분 글꼴에 없는 글자용)
+   tools/make-web-font.py --fallback 으로 만듭니다. 손으로 고치지 마세요.
+
+   assets/fonts/pretendard-*.woff2 에는 지금 사이트에 쓰인 글자만 들어 있습니다.
+   관리자가 처음 보는 한글을 넣으면 그 글자만 여기 적힌 jsdelivr 조각에서 받아 채웁니다.
+   글꼴 이름을 'Pretendard Fallback' 으로 따로 두어, 부분 글꼴에 있는 글자는 절대 여기서
+   받지 않습니다(같은 이름이면 늦게 정의된 쪽이 우선이라 조각을 또 받게 됩니다).
+
+   글자 범위(unicode-range)는 Pretendard 에 '실제로 있는' 글자만 남겼습니다.
+   jsdelivr 원본은 글꼴에 없는 한자까지 범위에 적어 두어서, 중국어·일본어 화면에서 한자가
+   나올 때마다 쓸모없는 조각을 받았습니다(중국어 화면 첫 방문 12조각 · 약 270KB).
+
+   화면을 그리는 데 필요하지 않아서 media="print" 로 걸어 두었다가 main.js · admin.js 가
+   다 그린 뒤 켭니다 — 그리기를 막지 않습니다.
+
+   원본: pretendard@v1.3.9 dist/web/variable/pretendardvariable-dynamic-subset.css */
+'''
+
+def ranges_of(cps):
+    """[0x41,0x42,0x43,0x45] → 'U+41-43,U+45'"""
+    out, cps = [], sorted(cps)
+    i = 0
+    while i < len(cps):
+        j = i
+        while j + 1 < len(cps) and cps[j + 1] == cps[j] + 1: j += 1
+        out.append(f'U+{cps[i]:x}' if i == j else f'U+{cps[i]:x}-{cps[j]:x}')
+        i = j + 1
+    return ','.join(out)
+
+def parse_ranges(text):
+    cps = set()
+    for part in text.split(','):
+        part = part.strip().lower().replace('u+', '')
+        if not part: continue
+        if '-' in part:
+            a, b = part.split('-'); cps.update(range(int(a, 16), int(b, 16) + 1))
+        else:
+            cps.add(int(part, 16))
+    return cps
+
+def build_fallback():
+    with urllib.request.urlopen(FB_SRC, timeout=30) as r:
+        css = r.read().decode('utf-8')
+    have = set(TTFont(SRC).getBestCmap())          # 글꼴에 실제로 있는 글자
+    faces = re.findall(r'@font-face\s*\{(.*?)\}', css, flags=re.S)
+    out, dropped, cut = [], 0, 0
+    for body in faces:
+        f = re.search(r'woff2-dynamic-subset/([^)\s\'"]+\.woff2)', body)
+        u = re.search(r'unicode-range:\s*([^;}]+)', body)
+        if not (f and u): continue
+        want = parse_ranges(u.group(1))
+        keep = want & have
+        cut += len(want - keep)
+        if not keep: dropped += 1; continue
+        out.append("@font-face{font-family:'Pretendard Fallback';font-style:normal;font-display:swap;"
+                   f"font-weight:45 920;src:url({FB_BASE}{f.group(1)}) format('woff2-variations');"
+                   f"unicode-range:{ranges_of(keep)}}}")
+    io.open(FB_OUT, 'w', encoding='utf-8', newline='').write(FB_HEAD + '\n'.join(out) + '\n')
+    print(f'fonts-fallback.css  조각 {len(out)}개(빈 조각 {dropped}개 뺌) · 글꼴에 없는 글자 {cut}개를 범위에서 뺌'
+          f' · {os.path.getsize(FB_OUT)//1024}KB')
+
 if __name__ == '__main__':
-    main()
+    if '--fallback' in sys.argv:
+        build_fallback()
+    else:
+        main()

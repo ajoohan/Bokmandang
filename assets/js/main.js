@@ -453,9 +453,14 @@ function render(f, first){
    예전에는 위의 기본 메뉴로 먼저 그렸다가 응답이 오면 갈아 끼워서, 관리자에서 메뉴를
    바꾼 뒤에는 옛 메뉴·옛 가격이 잠깐 보였다가 바뀌었습니다.
    응답이 2.5초 안에 안 오거나 실패하면 기본 메뉴로 그립니다 — 화면이 비지 않습니다. */
+/* 실제 카드와 같은 구조에 보이지 않는 대표 글자를 넣습니다 — 높이·줄바꿈이 화면 폭마다
+   실제 카드와 똑같아져, 데이터가 와서 바뀔 때 아래 내용이 밀리지 않습니다.
+   (높이를 숫자로 맞췄더니 데스크톱 34px · 휴대폰에서 더 크게 어긋났습니다)
+   대표 글자는 사이트에 이미 있는 문구라 부분 글꼴만으로 그려집니다. */
 const skelCard = () => `<div class="mcard skel" aria-hidden="true"><div class="ph sk"></div>
-  <div class="body-w"><i class="sk sk-t"></i><i class="sk"></i><i class="sk sk-s"></i>
-  <div class="price"><i class="sk sk-p"></i></div></div></div>`;
+  <div class="body-w"><h3><span class="sk-t">특곰탕</span></h3>
+  <p><span class="sk-t">한우를 정성껏 우려, 맑고 깊은 맛을 담았습니다.</span></p>
+  <div class="price"><b><span class="sk-t">13,000</span></b><span><span class="sk-t">원</span></span></div></div></div>`;
 grid.innerHTML = Array.from({length: MENU.length || 4}, skelCard).join('');
 grid.setAttribute('aria-busy', 'true');
 
@@ -1553,10 +1558,14 @@ const STORES = (window.STORES || []).slice();   // API 응답으로 내용이 �
   /* 스켈레톤 — 관리자에서 고친 매장 목록(/api/stores)을 기다리는 동안 줄 자리만 그려 둡니다.
      메뉴와 같은 이유입니다(예비 목록 stores.js 가 낡았으면 옛 영업시간이 잠깐 보였다 바뀜).
      2.5초 안에 응답이 없거나 실패하면 예비 목록으로 그립니다. */
+  /* 메뉴 스켈레톤과 같은 방식 — 실제 줄과 같은 구조 + 보이지 않는 대표 글자 */
   list.innerHTML = Array.from({length: Math.min(PER, STORES.length || PER)}, () =>
-    `<div class="srow skel" aria-hidden="true"><i class="sk sk-n"></i><i class="sk"></i>
-      <i class="sk sk-h"></i><i class="sk sk-go"></i></div>`).join('');
+    `<div class="srow skel" aria-hidden="true"><div class="nm"><span class="sk-t">양재시민의숲점</span></div>
+      <div class="ad"><span class="sk-t">서울 서초구 강남대로6길 11 1층 103호</span></div>
+      <div class="tel"><span class="sk-t">15:00 브레이크타임</span></div>
+      <span class="go"><span class="sk-t">지도 보기</span></span></div>`).join('');
   list.setAttribute('aria-busy', 'true');
+  cnt.textContent='–';   // 기다리는 동안 '0 STORES' 로 보이지 않게(매장이 없는 것처럼 읽힙니다)
   const sameStores = rows => rows.length===STORES.length &&
     rows.every((s,i)=>s.n===STORES[i].n&&s.a===STORES[i].a&&s.t===STORES[i].t&&s.r===STORES[i].r
                       &&s.tel===STORES[i].tel&&s.off===STORES[i].off&&s.map===STORES[i].map);
