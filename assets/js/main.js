@@ -878,7 +878,8 @@ document.querySelectorAll('.fld input,.fld select,.fld textarea').forEach(f=>{
   const digits=v=>v.replace(/[^0-9]/g,'');
   const RULES=[
     ['f1', v=>v.trim().length>=2,                      '성함을 <b>2자 이상</b> 입력해 주세요.'],
-    ['f2', v=>{const d=digits(v); return d.length>=9&&d.length<=11;}, '연락처를 <b>숫자 9~11자리</b>로 정확히 입력해 주세요.'],
+    // 국가번호(+)를 붙인 해외 번호는 8~15자리까지 — api/inquiry.js 와 같은 기준
+    ['f2', v=>{const n=digits(v).length; return v.trim().startsWith('+') ? n>=8&&n<=15 : n>=9&&n<=11;}, '연락처를 <b>숫자 9~11자리</b>로 정확히 입력해 주세요.'],
     ['f6', (v,el)=>el.checked,                         '<b>개인정보 수집 및 이용</b>에 동의해 주세요.']
   ];
   function clearErr(){
@@ -928,14 +929,20 @@ document.querySelectorAll('.fld input,.fld select,.fld textarea').forEach(f=>{
   /* ── 접수 확인표 ── 스팸 방어용(api/inquiry.js 머리말 ②).
      서버가 서명한 표를 미리 받아 두었다가 함께 보냅니다. 표는 받고 3초가 지나야 쓸 수 있고
      한 번만 쓸 수 있습니다. 사람은 3초 안에 다 쓰지 못하니 손님이 기다릴 일은 거의 없지만,
-     혹시 모자라면 남은 시간만큼 기다렸다 보냅니다. */
+     혹시 모자라면 남은 시간만큼 기다렸다 보냅니다.
+     시간은 performance.now() 로 잽니다 — Date.now() 는 기기 시계가 보정되면 튑니다. */
   let ftok='', ftokAt=0, ftokP=null;
   const TOK_MIN=3300, TOK_MAX=5*3600e3;
-  const getTok=()=> ftokP || (ftokP = fetch(CFG.endpoint, {headers:{'Accept':'application/json'}, cache:'no-store'})
-    .then(r=>r.ok?r.json():null).then(j=>{ if(j&&j.token){ ftok=j.token; ftokAt=Date.now(); } })
-    .catch(()=>{}).then(()=>{ ftokP=null; }));
-  const readyTok=force=>((force||!ftok||Date.now()-ftokAt>TOK_MAX) ? getTok() : Promise.resolve())
-    .then(()=>{ const w=TOK_MIN-(Date.now()-ftokAt); return ftok&&w>0 ? new Promise(r=>setTimeout(r,w)) : null; });
+  const getTok=()=>{
+    if(ftokP) return ftokP;
+    // 응답이 끝내 오지 않으면 '보내는 중…' 에서 멈춰 버리므로 8초에서 끊습니다
+    const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(), 8000);
+    return ftokP = fetch(CFG.endpoint, {headers:{'Accept':'application/json'}, cache:'no-store', signal:ctl.signal})
+      .then(r=>r.ok?r.json():null).then(j=>{ if(j&&j.token){ ftok=j.token; ftokAt=performance.now(); } })
+      .catch(()=>{}).then(()=>{ clearTimeout(timer); ftokP=null; });
+  };
+  const readyTok=force=>((force||!ftok||performance.now()-ftokAt>TOK_MAX) ? getTok() : Promise.resolve())
+    .then(()=>{ const w=TOK_MIN-(performance.now()-ftokAt); return ftok&&w>0 ? new Promise(r=>setTimeout(r,w)) : null; });
   if(LIVE && (CFG.mode||'form')==='json'){
     fm.addEventListener('focusin', ()=>{ if(!ftok) getTok(); }, {once:true});   // 쓰기 시작하면 받아 둡니다
     inView(fm, ()=>{ if(!ftok) getTok(); }, {amount:0.05});                       // 양식이 보이기 시작해도
@@ -973,7 +980,7 @@ document.querySelectorAll('.fld input,.fld select,.fld textarea').forEach(f=>{
       // 서버가 이유를 알려주면 그대로 보여줍니다 (예: "성함을 2자 이상…")
       return res.json().then(
         j=>{ const e=new Error(j&&j.error ? j.error : 'HTTP '+res.status); e.fromServer=!!(j&&j.error);
-             e.code=j&&j.code; throw e; },
+             e.code=j&&j.code; e.status=res.status; throw e; },
         ()=>{ throw new Error('HTTP '+res.status); });
     }, e=>{ clearTimeout(timer); throw e; });
   }
@@ -995,8 +1002,11 @@ document.querySelectorAll('.fld input,.fld select,.fld textarea').forEach(f=>{
     const json=(CFG.mode||'form')==='json';
     (json ? readyTok(false) : Promise.resolve()).then(send)
       .catch(ex=>{ if(json && ex && ex.code==='token') return readyTok(true).then(send); throw ex; })
-      .then(()=>{ ftok=''; })      // 성공했을 때만 비웁니다 — 입력 검사로 돌려보낸 표는 아직 안 쓴 것입니다
+      .then(()=>{ ftok=''; })
       .then(showSent).catch(ex=>{
+      /* 입력 검사로 돌려보낸(4xx) 표는 아직 안 쓴 것이라 다시 씁니다. 그 밖의 실패(시간 초과·끊김·5xx)는
+         저장까지 됐을 수도 있어 비웁니다 — 쓴 표로 고친 내용을 보내면 서버가 중복으로 보고 저장하지 않습니다 */
+      if(!(ex && ex.fromServer && ex.status<500)) ftok='';
       sending=false;
       btn.disabled=false; fm.removeAttribute('aria-busy');
       btnT.textContent=T('다시 보내기');
@@ -1004,7 +1014,8 @@ document.querySelectorAll('.fld input,.fld select,.fld textarea').forEach(f=>{
       err.textContent='';   // 서버 문구는 HTML 로 해석하지 않습니다
       if(ex&&ex.name==='AbortError')
         err.innerHTML='전송이 지연되고 있습니다. 잠시 후 다시 시도하시거나'+TEL;
-      else if(ex&&ex.fromServer)
+      // 'token' 은 새 표로 다시 보내고도 막힌 것입니다 - 새로고침보다 전화 안내가 낫습니다
+      else if(ex&&ex.fromServer&&ex.code!=='token')
         err.textContent=T(ex.message);     // 서버 문구도 사전에 넣어 두었습니다(api/inquiry.js)
       else
         err.innerHTML='전송에 실패했습니다. 네트워크를 확인한 뒤 다시 시도하시거나'+TEL;

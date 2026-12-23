@@ -1,5 +1,5 @@
 /* 가맹 상담 목록 — 조회 / 상태·메모 수정 / 삭제
- *   GET    ?status=new&q=홍&limit=50   목록
+ *   GET    ?status=new&q=홍&limit=50&offset=50   목록 (more: 뒤에 더 있는지)
  *   PATCH  { id, status?, memo? }       수정
  *   DELETE ?id=123                      파기 (정보주체 삭제 요청 대응)
  */
@@ -16,9 +16,11 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
-      const { status = '', q = '', limit = '100' } = req.query || {};
+      const { status = '', q = '', limit = '100', offset = '0' } = req.query || {};
       const n = Math.min(Math.max(parseInt(limit, 10) || 100, 1), 500);
-      let path = `${T}?select=*&order=created_at.desc&limit=${n}`;
+      const from = Math.max(parseInt(offset, 10) || 0, 0);
+      // 한 건 더 받아 보고 뒤에 더 있는지 판단합니다. id 는 접수 시각이 같을 때 순서가 흔들리지 않게 합니다
+      let path = `${T}?select=*&order=created_at.desc,id.desc&limit=${n + 1}&offset=${from}`;
       if (STATUS.includes(status)) path += `&status=eq.${status}`;
       if (q) {
         // 이름·연락처·희망지역·문의내용에서 부분 일치
@@ -27,13 +29,15 @@ export default async function handler(req, res) {
       }
       const r = await db.get(path);
       if (!r.ok) { console.error('목록 조회 실패', r.status, await r.text()); return res.status(502).json({ error: '목록을 불러오지 못했습니다.' }); }
-      const rows = await r.json();
+      const got = await r.json();
+      const rows = got.slice(0, n), more = got.length > n;
+      if (from) return res.status(200).json({ rows, more });      // '더 보기' — 건수는 이미 화면에 있습니다
 
       // 상태별 건수 (배지용)
-      const cr = await db.get(`${T}?select=status`);
+      const each = await Promise.all(STATUS.map(s => db.count(`${T}?select=id&status=eq.${s}`)));
       const counts = { all: 0 };
-      if (cr.ok) for (const { status: s } of await cr.json()) { counts.all++; counts[s] = (counts[s] || 0) + 1; }
-      return res.status(200).json({ rows, counts });
+      STATUS.forEach((s, i) => { counts[s] = each[i] || 0; counts.all += counts[s]; });
+      return res.status(200).json({ rows, more, counts });
     }
 
     if (req.method === 'PATCH') {

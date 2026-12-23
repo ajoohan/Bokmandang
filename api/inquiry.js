@@ -12,7 +12,7 @@
  */
 
 import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
-import { notifyInquiry } from './_notify.js';
+import { notifyInquiry, notifyBurst } from './_notify.js';
 
 const MAX = { name: 40, phone: 30, region: 80, budget: 40, message: 2000 };
 
@@ -22,23 +22,27 @@ const MAX = { name: 40, phone: 30, region: 80, budget: 40, message: 2000 };
    ① 숨김 칸(_gotcha)   사람에게 안 보이는 칸. 채워 오면 봇 — 성공한 척 버립니다.
    ② 접수 확인표(_t)    페이지를 연 사람에게만 서버가 서명해 주는 표입니다(GET /api/inquiry).
                         · 표 없이 API 로 바로 보내면 거절
-                        · 표를 받고 3초 안에 보내면 봇 — 성공한 척 버립니다(사람은 그렇게 못 씁니다)
+                        · 표를 받고 3초 안에 보내면 돌려보냅니다. 브라우저는 새 표로 자동 재시도합니다
+                          (성공한 척 버리지 않습니다 — 진짜 손님이 걸리면 접수가 사라진 걸 아무도 모릅니다)
                         · 한 번 쓴 표는 다시 못 씁니다(DB form_nonce 고유값) — 봇이 표 하나로
                           수백 건을 보내지 못하고, 한 건마다 표를 새로 받고 3초를 기다려야 합니다
-   ③ 보낸 곳별 횟수      같은 곳(IP)에서 10분 3건 · 확인표 10분 20장까지.
+   ③ 보낸 곳별 횟수      같은 곳(IP)에서 10분 3건까지. 내용 검사를 통과한 것만 셉니다.
+                        확인표 발급은 세지 않습니다 — 통신사·사무실처럼 여럿이 IP 하나를 쓰면
+                        양식을 보기만 해도 한도가 차서 진짜 손님이 막힙니다.
                         IP 는 저장하지 않고 이 서버 메모리에서만 잠깐 셉니다 — 개인정보처리방침
                         §2 의 '자동 수집 장치로 수집하지 않음' 과 어긋나지 않게 합니다.
                         (서버가 여러 대로 나뉘면 대수만큼 느슨해집니다. ②가 주된 방어입니다)
    ④ 내용 검사          성함·지역에 인터넷 주소가 있거나, 문의 내용에 링크가 2개 이상이면 거절.
-   ⑤ 중복              같은 번호가 10분 안에 또 오면 저장하지 않고 성공으로 돌려줍니다.
-   ⑥ 알림 메일 상한     사이트 전체 10분에 10통 — 넘는 건은 저장만 하고 관리자 목록에서 봅니다.
+   ⑤ 중복              같은 번호·같은 내용이 10분 안에 또 오면 저장하지 않고 성공으로 돌려줍니다.
+                        내용이 다르면(빠뜨린 것을 보태 다시 보냄) 저장합니다. 같은 번호는 10분 3건까지.
+   ⑥ 알림 메일 상한     사이트 전체 10분에 10통 — 넘으면 저장만 하고, 알림을 줄였다는 메일을 한 통 보냅니다.
 
    사이트 전체를 막는 장치는 두지 않습니다. 예전에 '10분 30건 넘으면 거절' 을 넣었더니
    누구든 가짜 30건만 보내면 진짜 손님 상담이 모두 막히는 구조였습니다. */
-const BURST = { windowMs: 10 * 60_000, mailCap: 10 };
+const BURST = { windowMs: 10 * 60_000, mailCap: 10, noticeMs: 60 * 60_000 };
 const TOKEN = { minMs: 3_000, maxMs: 6 * 3600_000 };
-const PER_IP = { windowMs: 10 * 60_000, posts: 3, tokens: 20 };
-const DUPE_MS = 10 * 60_000;
+const PER_IP = { windowMs: 10 * 60_000, posts: 3 };
+const PER_PHONE = { windowMs: 10 * 60_000, posts: 3 };
 
 /* 서명 키 — 관리자 세션과 같은 ADMIN_SECRET 에서 용도별로 갈라 씁니다(값 자체를 쓰지 않음).
    없으면 확인표 검사를 건너뜁니다(접수가 멈추는 것보다 낫습니다). */
@@ -68,22 +72,25 @@ function checkToken(tok) {
   return { state: 'ok', nonce: parts[1] };
 }
 
-/* 보낸 곳별 횟수 — 메모리에서만 셉니다(저장하지 않음). 오래된 기록은 그때그때 버립니다. */
+/* 보낸 곳별 횟수 — 메모리에서만 셉니다(저장하지 않음). 오래된 기록은 그때그때 버립니다.
+   막힌 뒤의 재시도는 기록하지 않습니다 — 기록하면 다시 눌러 볼 때마다 제한이 늘어나 끝나지 않습니다. */
 const seen = new Map();
-function tooMany(req, kind, limit) {
+function tooMany(req) {
   const ip = String(req.headers['x-vercel-forwarded-for'] || req.headers['x-forwarded-for'] ||
                     req.headers['x-real-ip'] || '').split(',')[0].trim();
   if (!ip) return false;
-  const now = Date.now(), k = kind + ':' + ip;
-  const list = (seen.get(k) || []).filter(t => now - t < PER_IP.windowMs);
-  list.push(now); seen.set(k, list);
+  const now = Date.now();
+  const list = (seen.get(ip) || []).filter(t => now - t < PER_IP.windowMs);
+  if (list.length >= PER_IP.posts) return true;
+  list.push(now); seen.set(ip, list);
   if (seen.size > 5000) for (const [kk, v] of seen) if (!v.some(t => now - t < PER_IP.windowMs)) seen.delete(kk);
-  return list.length > limit;
+  return false;
 }
 
-const LINK = /https?:\/\/|www\./gi;
+const LINK = /https?:\/\/(?:www\.)?|www\./gi;   // 'https://www.' 는 링크 하나입니다
 const URLISH = /https?:\/\/|www\.|\.(com|net|org|ru|xyz|top|info|shop|site|online|link)\b|@/i;
 const SLOW = '잠시 후 다시 시도하시거나 02-565-5288 로 연락 주세요.';
+let burstNoticeAt = 0;  // '알림을 줄였습니다' 메일을 마지막으로 보낸 시각
 let NONCE_COL = true;   // form_nonce 칸이 아직 없으면(마이그레이션 0011 전) false 로 바뀝니다
 
 const clean = (v, limit) =>
@@ -94,11 +101,7 @@ const digits = s => (s || '').replace(/[^0-9]/g, '');
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');   // 접수 응답이 캐시되면 안 됩니다
   // 접수 확인표 발급 — 상담 양식을 연 브라우저가 받아 갑니다
-  if (req.method === 'GET') {
-    if (tooMany(req, 'tok', PER_IP.tokens))
-      return res.status(429).json({ error: '접수가 너무 잦습니다. ' + SLOW });
-    return res.status(200).json({ token: issueToken() });
-  }
+  if (req.method === 'GET') return res.status(200).json({ token: issueToken() });
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST');
     return res.status(405).json({ error: 'POST 만 허용합니다.' });
@@ -118,13 +121,8 @@ export default async function handler(req, res) {
 
   // ② 접수 확인표
   const tk = checkToken(body._t);
-  if (tk.state === 'early') return res.status(200).json({ ok: true });          // 3초 안 — 봇
-  if (tk.state === 'missing' || tk.state === 'bad' || tk.state === 'expired')
+  if (tk.state !== 'ok' && tk.state !== 'off')
     return res.status(400).json({ error: '페이지를 새로고침한 뒤 다시 보내 주세요.', code: 'token' });
-
-  // ③ 같은 곳에서 너무 잦으면 그곳만 잠시 막습니다(다른 손님은 영향 없음)
-  if (tooMany(req, 'post', PER_IP.posts))
-    return res.status(429).json({ error: '접수가 너무 잦습니다. ' + SLOW });
 
   const name    = clean(body.name, MAX.name);
   const phone   = clean(body.phone, MAX.phone);
@@ -136,7 +134,8 @@ export default async function handler(req, res) {
   // 브라우저에서도 검사하지만, 서버가 최종 관문입니다
   if (name.length < 2)  return res.status(400).json({ error: '성함을 2자 이상 입력해 주세요.' });
   const d = digits(phone);
-  if (d.length < 9 || d.length > 11)
+  // 국가번호(+)를 붙이면 해외 번호로 보고 국제 표준 길이까지 받습니다. main.js 의 RULES 와 같아야 합니다
+  if (phone.startsWith('+') ? (d.length < 8 || d.length > 15) : (d.length < 9 || d.length > 11))
     return res.status(400).json({ error: '연락처를 숫자 9~11자리로 입력해 주세요.' });
   if (!agreed)
     return res.status(400).json({ error: '개인정보 수집 및 이용 동의가 필요합니다.' });
@@ -148,6 +147,11 @@ export default async function handler(req, res) {
   if ((message.match(LINK) || []).length > 1)
     return res.status(400).json({ error: '문의 내용에 링크는 1개까지만 넣을 수 있습니다.' });
 
+  // ③ 같은 곳에서 너무 잦으면 그곳만 잠시 막습니다(다른 손님은 영향 없음).
+  //    검사 뒤에 둡니다 — 고쳐 쓰라고 돌려보낸 것까지 세면 바로잡은 접수가 막힙니다
+  if (tooMany(req))
+    return res.status(429).json({ error: '접수가 너무 잦습니다. ' + SLOW });
+
   const rest = `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/${encodeURIComponent(TABLE)}`;
   const auth = {
     apikey: SUPABASE_SERVICE_KEY,
@@ -155,14 +159,18 @@ export default async function handler(req, res) {
   };
 
   try {
-    // ⑤ 같은 번호가 10분 안에 또 들어오면 중복으로 봅니다 (새로고침·연타·번호 고정 스팸)
-    const since = new Date(Date.now() - DUPE_MS).toISOString();
+    // ⑤ 같은 번호가 10분 안에 보낸 것들 — 내용까지 같으면 중복, 다르면 보탠 것으로 보고 저장합니다
+    const since = new Date(Date.now() - PER_PHONE.windowMs).toISOString();
     const dupe = await fetch(
-      `${rest}?select=id&phone=eq.${encodeURIComponent(phone)}&created_at=gte.${since}&limit=1`,
+      `${rest}?select=name,region,budget,message&phone=eq.${encodeURIComponent(phone)}&created_at=gte.${since}&limit=${PER_PHONE.posts}`,
       { headers: auth }
     );
-    if (dupe.ok && (await dupe.json()).length) {
-      return res.status(200).json({ ok: true, duplicate: true });
+    if (dupe.ok) {
+      const prev = await dupe.json(), now = { name, region, budget, message };
+      if (prev.some(p => Object.keys(now).every(k => (p[k] || '') === now[k])))
+        return res.status(200).json({ ok: true, duplicate: true });
+      if (prev.length >= PER_PHONE.posts)
+        return res.status(429).json({ error: '접수가 너무 잦습니다. ' + SLOW });
     }
 
     // 최근 10분 사이트 전체 접수 건수 — 알림 메일을 보낼지 정하는 데만 씁니다.
@@ -203,8 +211,14 @@ export default async function handler(req, res) {
        뒤로 미루면 메일이 안 나가는 일이 생깁니다. */
     if (recent < BURST.mailCap)
       await notifyInquiry({ name, phone, region, budget, message }).catch(() => {});
-    else
+    else {
       console.warn('알림 메일 생략 — 10분 사이 접수', recent + 1, '건');
+      // 조용히 줄이면 그 사이 들어온 진짜 상담을 아무도 모릅니다 — 한 시간에 한 번은 알립니다
+      if (Date.now() - burstNoticeAt > BURST.noticeMs) {
+        burstNoticeAt = Date.now();
+        await notifyBurst(recent + 1).catch(() => {});
+      }
+    }
 
     return res.status(200).json({ ok: true });
   } catch (e) {

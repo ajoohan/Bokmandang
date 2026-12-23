@@ -7,9 +7,15 @@
   git subtree push 는 원격에 병합 커밋이 한 번이라도 생기면 non-fast-forward 로
   거부됩니다. 그래서 매번 다음 순서로 밉니다.
 
-    1) subtree split 으로 이 폴더만 루트로 끌어올린 커밋을 만들고
-    2) 그 트리를 그대로 둔 채 원격 tip 을 부모로 얹은 병합 커밋을 만들어
+    1) 마지막 커밋에서 이 폴더의 내용(트리)만 꺼내고
+    2) 원격 tip 을 부모로 얹은 커밋 하나를 만들어
     3) 일반 push (fast-forward) 로 내보냅니다
+
+  예전에는 1)을 git subtree split 으로 했습니다. 이력을 처음부터 다시 만드느라 커밋마다
+  프로세스를 여러 개 띄워, PC 가 바쁘면 7분이 넘어도 안 끝났습니다(2026-12-23).
+  올라가는 파일은 같고, 자세한 이력은 이 PC 의 저장소에 그대로 있습니다.
+
+  배포 저장소(origin)와 공개 사본(bok)에 함께 올립니다. 사본이 실패해도 배포는 계속합니다.
 
   force push 를 쓰지 않으므로 원격 이력이 사라지지 않습니다.
 
@@ -30,6 +36,7 @@ except Exception: pass
 
 PREFIX = 'bokmandang-web'
 REMOTE, BRANCH = 'origin', 'main'
+COPY = 'bok'            # 공개 사본(github.com/bokmandang/homepage)
 
 SITE = 'https://bokmandang.co.kr/'
 WAIT_SEC = 150          # 평소 20초 안에 올라옵니다. 넉넉히 2분 반.
@@ -65,29 +72,31 @@ print('1) 원격 최신 상태 가져오기')
 git('fetch', REMOTE, BRANCH)
 remote_tip = git('rev-parse', f'{REMOTE}/{BRANCH}')
 
-print(f'2) {PREFIX} 를 루트로 분리')
-split = git('subtree', 'split', f'--prefix={PREFIX}')
+print(f'2) {PREFIX} 의 내용만 꺼내기')
+tree = git('rev-parse', f'HEAD:{PREFIX}')
 
-if split == remote_tip:
-    print('   원격과 동일합니다. 보낼 것이 없습니다.'); sys.exit(0)
+def push(remote, tip):
+    """원격 tip 위에 이 폴더 내용을 얹어 보냅니다. 돌려주는 값: 0 성공"""
+    if git('rev-parse', f'{tip}^{{tree}}') == tree:
+        print(f'   {remote}: 원격과 동일합니다. 보낼 것이 없습니다.'); return 0
+    msg = git('log', '-1', '--format=%B') + '\n\n(tools/push-to-github.py 로 사이트 폴더를 옮겨 담음)'
+    new = git('commit-tree', tree, '-p', tip, '-m', msg)
+    r = subprocess.run(['git', 'push', remote, f'{new}:refs/heads/{BRANCH}'],
+                       capture_output=True, text=True, encoding='utf-8',
+                       errors='replace', cwd=TOP)
+    print((r.stdout + r.stderr).strip())
+    return r.returncode
 
-# 원격이 이미 이 트리를 담고 있으면 그냥 fast-forward
-tree = git('rev-parse', f'{split}^{{tree}}')
-print('3) 원격 tip 을 부모로 얹어 병합 커밋 생성')
-msg = ('사이트 폴더 변경 반영\n\n'
-       'bokmandang-web 을 저장소 루트로 옮겨 담습니다 '
-       '(tools/push-to-github.py).')
-merged = subprocess.run(
-    ['git', 'commit-tree', tree, '-p', split, '-p', remote_tip, '-m', msg],
-    capture_output=True, text=True, encoding='utf-8', cwd=TOP).stdout.strip()
+print('3) 공개 사본에 올리기')
+if COPY in git('remote').split():
+    f = subprocess.run(['git', 'fetch', COPY, BRANCH], capture_output=True, text=True,
+                       encoding='utf-8', errors='replace', cwd=TOP)
+    if f.returncode or push(COPY, git('rev-parse', 'FETCH_HEAD')):
+        print(f'   ⚠️ 공개 사본({COPY})에 올리지 못했습니다. 배포에는 영향이 없습니다.\n' + f.stderr.strip())
 
-print('4) push')
-r = subprocess.run(['git', 'push', REMOTE, f'{merged}:{BRANCH}'],
-                   capture_output=True, text=True, encoding='utf-8',
-                   errors='replace', cwd=TOP)
-print((r.stdout + r.stderr).strip())
-if r.returncode:
-    sys.exit(r.returncode)
+print('4) 배포 저장소에 올리기')
+if push(REMOTE, remote_tip):
+    sys.exit(1)
 
 
 # ── 5) 사이트에 실제로 올라갔는지 확인 ──────────────────────────────

@@ -18,6 +18,12 @@ export function sb() {
   };
   return {
     get:   (path)       => fetch(base + path, { headers }),
+    /* 건수만 셉니다. 행을 받아 세면 Supabase 의 한 번 최대 행 수(기본 1,000)에서 멈춥니다. 실패하면 null */
+    count: async (path) => {
+      const r = await fetch(base + path, { method: 'HEAD', headers: { ...headers, Prefer: 'count=exact' } });
+      const n = parseInt(String(r.headers.get('content-range') || '').split('/')[1], 10);
+      return r.ok && !Number.isNaN(n) ? n : null;
+    },
     patch: (path, body) => fetch(base + path, { method: 'PATCH', headers: { ...headers, Prefer: 'return=representation' }, body: JSON.stringify(body) }),
     post:  (path, body) => fetch(base + path, { method: 'POST',  headers: { ...headers, Prefer: 'return=representation' }, body: JSON.stringify(body) }),
     del:   (path)       => fetch(base + path, { method: 'DELETE', headers })

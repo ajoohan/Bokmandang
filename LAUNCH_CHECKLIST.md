@@ -78,14 +78,14 @@ Supabase 키는 브라우저에 절대 내려가지 않습니다.
 - [ ] 같은 번호로 연속 제출 → 1건만 쌓이는지 (중복 차단)
 - [ ] 완료 화면의 "실제로 접수되지 않습니다" 안내가 사라졌는지 (자동)
 
-**d. 보관기간 파기** — `purge_expired_inquiries()` 함수를 만들어 뒀습니다.
-Supabase 대시보드에서 pg_cron 으로 매일 돌리거나, 담당자가 주기적으로 실행하세요.
+**d. 보관기간 파기** — 매일 도는 `api/keepalive.js` 에 연결해 뒀습니다.
+- [ ] `supabase/migrations/0012_retention.sql` 을 실행해야 켜집니다. 접수 1년이 지난 상담이 상태와 상관없이 **영구 삭제**됩니다.
 처리방침 §3(1년)·§8(파기) 이행에 필요합니다.
 
 ### 3. 개인정보처리방침 마무리
 `privacy.html` 최상단 주석에 채워야 할 항목이 정리되어 있습니다.
-폼 전송 방식이 정해지면 **§5 위탁 표에 실제 수탁자를 적어야 합니다.**
-(예: Formspree Inc. — 문의 데이터 전송·보관 / Google LLC — 스프레드시트 보관)
+§5 위탁 표에는 Vercel·Supabase·Resend 가 들어 있습니다(Resend 는 2026-12-23 공고, 12-30 시행).
+외부 서비스를 더 붙이면 이 표와 국외 이전 표를 함께 고치고, §12 대로 시행 7일 전에 공고하세요.
 
 ### 4. 통계 도구를 켠다면
 `config.js` 의 `ga4` 에 ID를 넣으면 자동으로 로드됩니다.
@@ -106,10 +106,10 @@ Supabase 대시보드에서 pg_cron 으로 매일 돌리거나, 담당자가 주
 - 상담 완료 화면의 "실제로 접수되지 않습니다" 는 전송이 켜져 있으면 자동으로 사라집니다.
 
 ### 6. 검색엔진 등록
-- [ ] Google Search Console 에 사이트 등록 + `sitemap.xml` 제출
-- [ ] 네이버 서치어드바이저 등록 + 사이트맵 제출
+- [x] Google Search Console 에 사이트 등록 + `sitemap.xml` 제출
+- [x] 네이버 서치어드바이저 등록 + 사이트맵 제출
 - [ ] [리치 결과 테스트](https://search.google.com/test/rich-results)로 `Restaurant` 구조화 데이터 확인
-- [ ] 카카오톡·페이스북에 링크를 붙여넣어 공유 카드(og-cover.jpg) 확인
+- [ ] 카카오톡에 링크를 붙여넣어 공유 카드(og-cover.jpg) 확인
 
 ### 7. 실기기 최종 점검
 
@@ -136,7 +136,7 @@ Supabase 대시보드에서 pg_cron 으로 매일 돌리거나, 담당자가 주
 | 히어로 LCP | AVIF preload + `fetchpriority="high"` |
 | 메타 · OG | title/description/canonical/OG/Twitter + `og-cover.jpg` (1200×630) |
 | 구조화 데이터 | `Restaurant` + `Menu`(가격 8종) + `Organization` + `WebSite` JSON-LD |
-| sitemap · robots | `bokmandang.vercel.app` 기준으로 반영됨. admin·api 는 상시 차단 |
+| sitemap · robots | `bokmandang.co.kr` 기준으로 반영됨. admin·api 는 상시 차단 |
 | 개인정보처리방침 | `privacy.html` — 폼 동의 항목과 푸터에서 링크됨 |
 | 폼 검증 | 성함·연락처·동의 필수 검사, 오류 메시지, 포커스 이동 |
 | 폼 전송 | 중복 제출 차단 · 전송 중 표시 · 타임아웃 · 실패 시 재시도 · 허니팟 |
@@ -146,7 +146,7 @@ Supabase 대시보드에서 pg_cron 으로 매일 돌리거나, 담당자가 주
 | 보안 헤더 | `vercel.json` — CSP·HSTS·X-Frame-Options·Referrer-Policy |
 | 캐시 정책 | 이미지 1년 immutable · CSS/JS 1주 revalidate · API no-store |
 | 함수 리전 | 서울(icn1) — 응답 지연 최소화 + 처리 위치 국내 |
-| 국외 이전 고지 | `privacy.html` §5 — Vercel·Supabase 기준 표 작성 |
+| 국외 이전 고지 | `privacy.html` §5 — Vercel·Supabase·Resend 기준 표 작성 |
 | 접근성 | 대비 위반 119건 → **0건** · 터치 타깃 44px · 건너뛰기 링크 · 폼 오류 `role="alert"` |
 | 모달 접근성 | 라이트박스·드로어 배경 `inert` + `Tab` 가둠 + 닫을 때 포커스 복귀 |
 | 손님 동선 | 본점 카드에 길찾기 · 주소 복사 분리 (기존에는 가맹 상담 폼으로 연결돼 있었음) |

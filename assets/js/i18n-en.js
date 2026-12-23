@@ -360,8 +360,8 @@ window.I18N.en = {
 
   /* ── 가맹 상담 폼이 그때그때 띄우는 문구 · 외부 채널 버튼 (main.js 가 T() 와 apply 로 번역) ── */
   '성함을 2자 이상 입력해 주세요.': 'Please enter your name (at least 2 characters).',
-  '연락처를 숫자 9~11자리로 정확히 입력해 주세요.': 'Please enter a valid phone number (9-11 digits).',
-  '연락처를 숫자 9~11자리로 입력해 주세요.': 'Please enter a valid phone number (9-11 digits).',
+  '연락처를 숫자 9~11자리로 정확히 입력해 주세요.': 'Please enter a valid phone number (9-11 digits, or start with + and your country code).',
+  '연락처를 숫자 9~11자리로 입력해 주세요.': 'Please enter a valid phone number (9-11 digits, or start with + and your country code).',
   '개인정보 수집 및 이용에 동의해 주세요.': 'Please agree to the collection and use of personal information.',
   '개인정보 수집 및 이용 동의가 필요합니다.': 'Please agree to the collection and use of personal information.',
   '페이지를 새로고침한 뒤 다시 보내 주세요.':

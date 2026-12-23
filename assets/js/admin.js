@@ -201,14 +201,39 @@ const fmt = iso => {
 const skeleton = n => Array.from({ length: n },
   () => '<div class="adm-skel"><i></i><i></i><i></i></div>').join('');
 
-async function loadInq() {
-  const box = $('#inqList');
-  box.innerHTML = skeleton(4);
+/* 한 번에 100건씩 — 더 있으면 목록 끝에 [더 보기]를 둡니다. 예전에는 100건에서 말없이 잘려
+   접수가 몰리면 먼저 온 상담이 보이지 않았습니다. */
+const INQ_PAGE = 100;
+let inqShown = INQ_PAGE, inqSeq = 0;
+const moreBtn = more => more
+  ? '<div class="adm-more" style="padding:18px;text-align:center"><button type="button" class="adm-btn" data-more>더 보기</button></div>' : '';
+
+async function moreInq(btn) {
+  const box = $('#inqList'), seq = inqSeq;
+  btn.disabled = true;
   try {
-    const p = new URLSearchParams();
+    const p = new URLSearchParams({ limit: String(INQ_PAGE), offset: String(box.querySelectorAll('.adm-row').length) });
     if (filter) p.set('status', filter);
     if (q) p.set('q', q);
-    const { rows, counts } = await api('/api/admin/inquiries?' + p);
+    const { rows, more } = await api('/api/admin/inquiries?' + p);
+    if (seq !== inqSeq) return;              // 그 사이 다른 상태·검색어로 목록이 바뀌었습니다
+    // 보는 동안 새 상담이 들어오면 순서가 밀려 이미 있는 줄이 또 올 수 있습니다
+    const have = new Set([...box.querySelectorAll('.adm-row')].map(x => x.dataset.id));
+    box.querySelector('.adm-more')?.remove();
+    box.insertAdjacentHTML('beforeend', rows.filter(r => !have.has(String(r.id))).map(inqRow).join('') + moreBtn(more));
+    inqShown = box.querySelectorAll('.adm-row').length;
+  } catch (ex) { btn.disabled = false; toast(ex.message, true); }
+}
+
+async function loadInq() {
+  const box = $('#inqList'), seq = ++inqSeq;
+  box.innerHTML = skeleton(4);
+  try {
+    const p = new URLSearchParams({ limit: String(Math.min(Math.max(inqShown, INQ_PAGE), 500)) });
+    if (filter) p.set('status', filter);
+    if (q) p.set('q', q);
+    const { rows, more, counts } = await api('/api/admin/inquiries?' + p);
+    if (seq !== inqSeq) return;              // 늦게 온 이전 응답이 새 목록을 덮지 않게
 
     for (const k of ['all', ...Object.keys(STATUS)])
       $('#c-' + k).textContent = counts[k] || 0;
@@ -232,7 +257,13 @@ async function loadInq() {
                 '접수되면 상태를 바꿔가며 진행 상황을 관리하세요.');
       return;
     }
-    box.innerHTML = rows.map(r => `
+    box.innerHTML = rows.map(inqRow).join('') + moreBtn(more);
+  } catch (ex) {
+    if (seq === inqSeq) box.innerHTML = empty('!', '목록을 불러오지 못했습니다', esc(ex.message));
+  }
+}
+
+const inqRow = r => `
       <div class="adm-row" data-id="${r.id}">
         <div class="who">
           <b>${esc(r.name)}</b>
@@ -250,17 +281,13 @@ async function loadInq() {
             `<option value="${v}"${v === r.status ? ' selected' : ''}>${l}</option>`).join('')}
         </select></div>
         <div class="adm-act"><button class="adm-btn danger" data-del title="삭제">삭제</button></div>
-      </div>`).join('');
-  } catch (ex) {
-    box.innerHTML = empty('!', '목록을 불러오지 못했습니다', esc(ex.message));
-  }
-}
+      </div>`;
 
 document.querySelectorAll('.adm-chip').forEach(c => c.onclick = () => {
   document.querySelectorAll('.adm-chip').forEach(x => x.classList.remove('on'));
-  c.classList.add('on'); filter = c.dataset.status; loadInq();
+  c.classList.add('on'); filter = c.dataset.status; inqShown = INQ_PAGE; loadInq();
 });
-let qT; $('#q').oninput = e => { clearTimeout(qT); qT = setTimeout(() => { q = e.target.value.trim(); loadInq(); }, 250); };
+let qT; $('#q').oninput = e => { clearTimeout(qT); qT = setTimeout(() => { q = e.target.value.trim(); inqShown = INQ_PAGE; loadInq(); }, 250); };
 
 /* ── 엑셀(CSV) 내려받기 ────────────────────────────────────────────────
    지금 고른 상태·검색어가 그대로 반영됩니다. 화면에 보이는 것을 그대로 받는 셈입니다.
@@ -282,6 +309,7 @@ const csvCell = v => {
 };
 
 function csvPhone(v) {
+  if (String(v ?? '').trim().startsWith('+')) return String(v).trim();   // 해외 번호는 적은 그대로
   const d = String(v ?? '').replace(/[^0-9]/g, '');
   // 서울은 국번이 두 자리입니다 — 세 자리로 끊으면 021-234-5678 처럼 엉뚱해집니다
   if (d.startsWith('02')) {
@@ -360,6 +388,7 @@ $('#inqList').addEventListener('change', async e => {
 });
 
 $('#inqList').addEventListener('click', async e => {
+  if (e.target.matches('[data-more]')) return moreInq(e.target);
   if (!e.target.matches('[data-del]')) return;
   const row = e.target.closest('.adm-row');
   const who = row.querySelector('.who b').textContent;

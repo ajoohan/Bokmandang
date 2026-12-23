@@ -22,6 +22,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c =>
 
 /* 숫자만 오면 엑셀·메일에서 읽기 어려우니 보기 좋게 끊습니다 */
 function prettyPhone(v) {
+  if (String(v ?? '').trim().startsWith('+')) return String(v).trim();   // 해외 번호는 적은 그대로
   const d = String(v ?? '').replace(/[^0-9]/g, '');
   if (d.startsWith('02')) {                       // 서울은 국번이 두 자리
     if (d.length === 10) return `02-${d.slice(2, 6)}-${d.slice(6)}`;
@@ -38,13 +39,6 @@ const row = (k, v) => v
   : '';
 
 export async function notifyInquiry({ name, phone, region, budget, message }) {
-  const key = process.env.RESEND_API_KEY;
-  if (!key) return { skipped: 'RESEND_API_KEY 없음' };
-
-  const to = (process.env.NOTIFY_TO || 'bokmandang.mkt@gmail.com')
-    .split(',').map(s => s.trim()).filter(Boolean);
-  const from = process.env.NOTIFY_FROM || '복만당 <onboarding@resend.dev>';
-
   const when = new Date(Date.now() + 9 * 3600 * 1000)   // 한국 시각
     .toISOString().replace('T', ' ').slice(0, 16);
   const tel = prettyPhone(phone);
@@ -80,6 +74,28 @@ export async function notifyInquiry({ name, phone, region, budget, message }) {
     '', '관리자: https://bokmandang.co.kr/admin'
   ].filter(Boolean).join('\n');
 
+  return send({ subject: `[복만당 가맹상담] ${name} 님 · ${tel}`, html, text });
+}
+
+/* 접수가 갑자기 몰려 건별 알림을 멈췄을 때 한 통 보냅니다(api/inquiry.js ⑥). 개인정보는 넣지 않습니다. */
+export async function notifyBurst(count) {
+  const msg = `최근 10분 사이 상담이 ${count}건 접수되어 건별 알림 메일을 잠시 줄였습니다. ` +
+              '접수 내용은 모두 저장되어 있습니다. 진짜 상담이 섞여 있을 수 있으니 관리자에서 확인해 주세요.';
+  return send({
+    subject: '[복만당 가맹상담] 접수가 몰려 알림을 줄였습니다',
+    html: `<p style="font-size:14px;line-height:1.8;color:#14120F">${msg}</p>
+      <p><a href="https://bokmandang.co.kr/admin">관리자에서 열기</a></p>`,
+    text: `${msg}\n\n관리자: https://bokmandang.co.kr/admin`
+  });
+}
+
+async function send({ subject, html, text }) {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return { skipped: 'RESEND_API_KEY 없음' };
+  const to = (process.env.NOTIFY_TO || 'bokmandang.mkt@gmail.com')
+    .split(',').map(s => s.trim()).filter(Boolean);
+  const from = process.env.NOTIFY_FROM || '복만당 <onboarding@resend.dev>';
+
   /* 메일 서버가 느려도 접수 응답이 늦어지면 안 되므로 8초에서 끊습니다 */
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), 8000);
@@ -88,8 +104,7 @@ export async function notifyInquiry({ name, phone, region, budget, message }) {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        from, to,
-        subject: `[복만당 가맹상담] ${name} 님 · ${tel}`,
+        from, to, subject,
         reply_to: to[0],
         html, text
       }),
