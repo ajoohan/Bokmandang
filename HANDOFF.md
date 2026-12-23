@@ -221,7 +221,7 @@ python tools/push-to-github.py
 ```
 
 `git subtree push` 는 원격에 병합 커밋이 한 번이라도 생기면
-`non-fast-forward` 로 거부됩니다. 위 스크립트는 분리 → 원격 tip 을 부모로 얹기 →
+`non-fast-forward` 로 거부됩니다. 위 스크립트는 폴더 내용 꺼내기 → 원격 tip 을 부모로 얹기 →
 일반 push 순으로 처리해서 **force push 없이** 매번 통과합니다.
 원격 이력이 사라지지 않습니다.
 
@@ -404,6 +404,7 @@ CSS·JS 는 `?v=20260829` 쿼리를 달고 있습니다. 빌드 해시가 없는
 ### 고친 뒤 확인하는 법
 
 - `node tools/test-api.mjs`: 접수·관리자 목록·파기 34가지를 가짜 DB 로 1초 안에 시험합니다.
+- `python tools/check-live.py`: 배포 뒤 실제 사이트를 점검합니다(읽기만 하며 상담을 넣지 않습니다).
 - `node tools/dev-server.mjs`: http://localhost:8124 에 가짜 DB 를 붙인 사이트가 뜹니다. 마음껏 접수해도 실제 DB·메일에 닿지 않습니다.
 
 ## 8. 1년 지난 상담 자동 파기 (2026-12-23)
